@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Speed Slider Puzzle - Pro</title>
+    <style>
+        :root {
+            --bg-color: #121212;       /* 深い黒（背景） */
+            --tile-color: #2a2a2a;     /* タイルの色 */
+            --text-color: #ffffff;     /* デフォルトの文字色：純白 */
+            --accent-color: #adff2f;   /* クリア時の黄緑 */
+            --btn-bg: linear-gradient(145deg, #3a3a3a, #222222); /* 立体ボタン用グラデーション */
+            --btn-active-bg: linear-gradient(145deg, #1e1e1e, #2d2d2d);
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color); /* 基本の文字を白に統一 */
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            touch-action: none; /* スマホでのスクロールを防止 */
+            -webkit-text-size-adjust: none;
+            -webkit-touch-callout: none;
+        }
+
+        /* 画面中央上の自己ベスト更新通知 */
+        #message {
+            position: absolute;
+            top: 8%;
+            color: var(--accent-color);
+            font-weight: bold;
+            font-size: 1.4rem;
+            text-align: center;
+            width: 100%;
+            pointer-events: none;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+            min-height: 2rem;
+        }
+
+        /* 上部UIレイアウト */
+        .ui-container {
+            width: 90vw;
+            max-width: 400px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        /* 競技用デザインボタン（共通） */
+        .action-btn {
+            background: var(--btn-bg);
+            border: 2px solid #444;
+            border-radius: 8px;
+            color: #ffffff; /* ボタン内の文字・アイコンも白 */
+            font-size: 22px;
+            padding: 10px 18px;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3), inset 0 1px 1px rgba(255,255,255,0.1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.1s ease;
+        }
+        .action-btn:active {
+            background: var(--btn-active-bg);
+            box-shadow: 0 1px 2px rgba(0,0,0,0.5), inset 0 2px 4px rgba(0,0,0,0.4);
+            transform: translateY(2px);
+        }
+
+        /* タイマー表示 */
+        #timer {
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 28px;
+            font-weight: bold;
+            letter-spacing: 1px;
+            padding: 6px 16px;
+            background: #000000;
+            border-radius: 6px;
+            border: 1px solid #333;
+            min-width: 100px;
+            text-align: center;
+            box-shadow: inset 0 2px 5px rgba(0,0,0,0.8);
+        }
+        /* 状態ごとのタイマーカラー指定 */
+        .timer-hidden { color: #000000; border-color: #000000; } /* 黒に隠す */
+        .timer-running { color: #ffffff; }                        /* 計測中は白 */
+        .timer-stop    { color: var(--accent-color); border-color: var(--accent-color); } /* クリア時は黄緑 */
+
+        /* パズル盤面 */
+        #board-container {
+            background: #1a1a1a;
+            padding: 12px;
+            border-radius: 12px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.7), inset 0 1px 2px rgba(255,255,255,0.05);
+            border: 1px solid #2a2a2a;
+        }
+        #board {
+            display: grid;
+            gap: 6px;
+        }
+        .tile {
+            width: 85px;
+            height: 85px;
+            background: var(--btn-bg); /* タイルも立体的な押しボタン風に */
+            border: 1px solid #444;
+            color: #ffffff; /* タイルの数字も純白 */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 28px;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            box-shadow: 0 4px 4px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.1);
+            transition: transform 0.05s, background-color 0.2s;
+        }
+        .tile:active:not(.empty) {
+            background: var(--btn-active-bg);
+            box-shadow: 0 1px 1px rgba(0,0,0,0.5);
+        }
+        .tile.empty {
+            visibility: hidden;
+            box-shadow: none;
+            border: none;
+        }
+        
+        /* 🔄を押したあとの目隠し状態 */
+        .board-hidden .tile:not(.empty) {
+            background: #000000 !important;
+            color: #000000 !important;
+            border-color: #000000 !important;
+            box-shadow: none !important;
+        }
+
+        /* 下部難易度切り替えトグルUI */
+        .toggle-container {
+            margin-top: 25px;
+            display: flex;
+            background: #222;
+            padding: 6px;
+            border-radius: 30px;
+            box-shadow: inset 0 2px 5px rgba(0,0,0,0.5);
+            border: 1px solid #333;
+        }
+        .toggle-btn {
+            background: transparent;
+            border: none;
+            color: #888; /* 非アクティブ時はグレー */
+            font-size: 16px;
+            font-weight: bold;
+            padding: 10px 24px;
+            border-radius: 20px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        /* 選択されている難易度ボタン */
+        .toggle-btn.active {
+            background: var(--btn-bg);
+            color: #ffffff; /* アクティブ時は白文字 */
+            border: 1px solid #555;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.4);
+        }
+
+        /* クラウン(ランキング)ボタン */
+        #ranking-btn {
+            margin-top: 25px;
+            padding: 12px 30px;
+        }
+
+        /* ランキング表示用オーバーレイ */
+        #overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95);
+            z-index: 100;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .rank-box {
+            background: #1e1e1e;
+            padding: 30px;
+            border-radius: 12px;
+            border: 1px solid #333;
+            width: 85vw;
+            max-width: 350px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+        }
+        .rank-box h2 {
+            margin-top: 0;
+            text-align: center;
+            border-bottom: 2px solid #444;
+            padding-bottom: 10px;
+            color: #fff;
+        }
+        .rank-section-title {
+            color: var(--accent-color);
+            margin: 15px 0 5px 0;
+            font-size: 16px;
+        }
+        .rank-list { list-style: none; padding: 0; margin: 0; }
+        .rank-item {
+            display: flex;
+            justify-content: space-between;
+            border-bottom: 1px solid #2a2a2a;
+            padding: 6px 4px;
+            font-family: monospace;
+            font-size: 16px;
+            color: #eee;
+        }
+    </style>
+</head>
+<body>
+
+<div id="message"></div>
+
+<div class="ui-container">
+    <button id="reset-btn" class="action-btn" title="盤面をシャッフル">🔄</button>
+    <div id="timer" class="timer-hidden">0.0</div>
+</div>
+
+<div id="board-container">
+    <div id="board"></div>
+</div>
+
+<div class="toggle-container">
+    <button class="toggle-btn active" data-size="3">3x3</button>
+    <button class="toggle-btn" data-size="4">4x4</button>
+    <button class="toggle-btn" data-size="5">5x5</button>
+</div>
+
+<button id="ranking-btn" class="action-btn">👑</button>
+
+<div id="overlay">
+    <div class="rank-box">
+        <h2>🏆 TOP 5 RECORDS</h2>
+        <div id="rankings-view"></div>
+        <p style="margin-top: 25px; font-size: 0.85rem; color: #888; text-align: center;">画面をクリックして閉じる</p>
+    </div>
+</div>
+
+<script>
+    let size = 3;
+    let tiles = [];
+    let startTime = null;
+    let timerInterval = null;
+    let isRunning = false;
+    let isHidden = false;
+    
+    // ローカルストレージからスコアデータを読み込み
+    let solves = JSON.parse(localStorage.getItem('puzzle_scores_v2')) || {3:[], 4:[], 5:[]};
+
+    const board = document.getElementById('board');
+    const timerDisplay = document.getElementById('timer');
+    const messageDisplay = document.getElementById('message');
+    const overlay = document.getElementById('overlay');
+
+    // ゲーム盤面の初期化
+    function initGame() {
+        tiles = Array.from({length: size * size}, (_, i) => i + 1);
+        tiles[tiles.length - 1] = 0; // 0 を空きマスとする
+        render();
+    }
+
+    // 画面の再描画
+    function render() {
+        board.style.gridTemplateColumns = `repeat(${size}, 1fr)`;
+        board.innerHTML = '';
+        tiles.forEach((num, index) => {
+            const tile = document.createElement('div');
+            tile.className = `tile ${num === 0 ? 'empty' : ''}`;
+            tile.textContent = num !== 0 ? num : '';
+            
+            // マウス/タップ両対応の移動トリガー
+            tile.addEventListener('mousedown', (e) => { e.preventDefault(); handleMove(index); });
+            tile.addEventListener('touchstart', (e) => { e.preventDefault(); handleMove(index); }, {passive: false});
+            
+            board.appendChild(tile);
+        });
+
+        if (isHidden) board.classList.add('board-hidden');
+        else board.classList.remove('board-hidden');
+    }
+
+    // 確実に解ける盤面を作るシャッフル
+    function shuffle() {
+        messageDisplay.textContent = ''; // 記録更新メッセージを消去
+        stopTimer();
+        timerDisplay.textContent = '0.0';
+        timerDisplay.className = 'timer-hidden'; // タイマーを黒（非表示）に
+        isRunning = false;
+        isHidden = true; // 盤面を黒に隠すフラグ
+        
+        initGame();
+        let emptyIndex = tiles.indexOf(0);
+        const shuffleSteps = size * size * 30; // 難易度に応じてシャッフル回数を調整
+        
+        for(let i = 0; i < shuffleSteps; i++) {
+            const neighbors = getNeighbors(emptyIndex);
+            const moveIndex = neighbors[Math.floor(Math.random() * neighbors.length)];
+            [tiles[emptyIndex], tiles[moveIndex]] = [tiles[moveIndex], tiles[emptyIndex]];
+            emptyIndex = moveIndex;
+        }
+        render();
+    }
+
+    // 指定マスの上下左右の隣接マスのインデックスを取得
+    function getNeighbors(index) {
+        const neighbors = [];
+        const x = index % size;
+        const y = Math.floor(index / size);
+        if (x > 0) neighbors.push(index - 1);
+        if (x < size - 1) neighbors.push(index + 1);
+        if (y > 0) neighbors.push(index - size);
+        if (y < size - 1) neighbors.push(index + size);
+        return neighbors;
+    }
+
+    // タイル移動処理およびゲーム開始処理
+    function handleMove(index) {
+        // ランキング画面が開いている場合は何もしない
+        if (overlay.style.display === 'flex') return;
+
+        // 初回操作時に黒幕を剥ぎ取り、タイマー始動
+        if (isHidden) {
+            isHidden = false;
+            board.classList.remove('board-hidden');
+            startTimer();
+            isRunning = true;
+        }
+
+        const emptyIndex = tiles.indexOf(0);
+        const neighbors = getNeighbors(index);
+        if (neighbors.includes(emptyIndex)) {
+            swap(index, emptyIndex);
+        }
+    }
+
+    // タイルの入れ替え
+    function swap(idx1, idx2) {
+        [tiles[idx1], tiles[idx2]] = [tiles[idx2], tiles[idx1]];
+        render();
+        checkWin();
+    }
+
+    // タイマー開始（0.1秒刻み）
+    function startTimer() {
+        startTime = Date.now();
+        timerDisplay.className = 'timer-running';
+        timerInterval = setInterval(() => {
+            const elapsed = (Date.now() - startTime) / 1000;
+            timerDisplay.textContent = elapsed.toFixed(1);
+        }, 100);
+    }
+
+    // タイマー停止
+    function stopTimer() {
+        clearInterval(timerInterval);
+    }
+
+    // クリア判定
+    function checkWin() {
+        const isWin = tiles.slice(0, -1).every((num, i) => num === i + 1);
+        if (isWin && isRunning) {
+            isRunning = false;
+            stopTimer();
+            const finalTime = parseFloat(timerDisplay.textContent);
+            timerDisplay.className = 'timer-stop'; // タイマーを黄緑に
+            updateRanking(finalTime);
+        }
+    }
+
+    // ランキングの更新と記録更新通知
+    function updateRanking(time) {
+        const list = solves[size];
+        list.push(time);
+        list.sort((a, b) => a - b);
+        const newList = list.slice(0, 5); // 上位5件をキープ
+        const rank = newList.indexOf(time) + 1;
+        
+        if (rank > 0) {
+            messageDisplay.textContent = `自己記録top${rank}更新！`;
+        }
+        
+        solves[size] = newList;
+        localStorage.setItem('puzzle_scores_v2', JSON.stringify(solves));
+    }
+
+    // キーボード操作 (WASD / 矢印キー)
+    window.addEventListener('keydown', (e) => {
+        if (overlay.style.display === 'flex') return;
+        
+        const emptyIndex = tiles.indexOf(0);
+        let moveIndex = -1;
+        const x = emptyIndex % size;
+        const y = Math.floor(emptyIndex / size);
+
+        // キーに対応する「動かすタイル」の位置を計算
+        if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') {
+            if (x > 0) moveIndex = emptyIndex - 1; // 空きマスの左を右に動かす
+        } else if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') {
+            if (x < size - 1) moveIndex = emptyIndex + 1; // 空きマスの右を左に動かす
+        } else if (e.key === 'ArrowDown' || e.key.toLowerCase() === 's') {
+            if (y > 0) moveIndex = emptyIndex - size; // 空きマスの上のタイルを下に下げる
+        } else if (e.key === 'ArrowUp' || e.key.toLowerCase() === 'w') {
+            if (y < size - 1) moveIndex = emptyIndex + size; // 空きマスの下のタイルを上に上げる
+        }
+
+        if (moveIndex !== -1) {
+            handleMove(moveIndex);
+        }
+    });
+
+    // --- UIイベント設定 ---
+
+    // リセット（シャッフル）ボタン
+    document.getElementById('reset-btn').addEventListener('click', shuffle);
+
+    // 難易度切り替えトグル
+    document.querySelectorAll('.toggle-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            size = parseInt(btn.dataset.size);
+            shuffle();
+        });
+    });
+
+    // 👑 ランキング表示
+    document.getElementById('ranking-btn').addEventListener('click', (e) => {
+        e.stopPropagation(); // オーバーレイが即座に閉じるのを防ぐ
+        const view = document.getElementById('rankings-view');
+        view.innerHTML = '';
+        
+        [3, 4, 5].forEach(s => {
+            const title = document.createElement('div');
+            title.className = 'rank-section-title';
+            title.textContent = `■ 難易度 ${s}x${s}`;
+            
+            const ul = document.createElement('ul');
+            ul.className = 'rank-list';
+            
+            if (solves[s].length === 0) {
+                ul.innerHTML = '<li class="rank-item" style="color:#666;">記録がまだありません</li>';
+            } else {
+                solves[s].forEach((time, i) => {
+                    ul.innerHTML += `<li class="rank-item"><span>#${i+1}</span><span>${time.toFixed(1)} 秒</span></li>`;
+                });
+            }
+            view.appendChild(title);
+            view.appendChild(ul);
+        });
+        overlay.style.display = 'flex';
+    });
+
+    // ランキング画面を閉じる（クリック・タップ・キー操作など何でも）
+    overlay.addEventListener('click', () => { overlay.style.display = 'none'; });
+    window.addEventListener('keydown', () => { if(overlay.style.display === 'flex') overlay.style.display = 'none'; });
+
+
+    // ==========================================
+    // スマホ・タブレット用 競技用誤操作防止ロック（末尾）
+    // ==========================================
+
+    // 1. 二本指以上の操作（ピンチズームや不要なマルチスワイプ）を禁止
+    document.addEventListener('touchstart', (e) => {
+        if (e.touches.length > 1) {
+            e.preventDefault();
+        }
+    }, { passive: false });
+
+    // 2. ダブルタップによるブラウザ標準ズームを禁止
+    let lastTouchEnd = 0;
+    document.addEventListener('touchend', (e) => {
+        const now = Date.now();
+        if (now - lastTouchEnd <= 300) {
+            e.preventDefault();
+        }
+        lastTouchEnd = now;
+    }, false);
+
+    // 3. 長押しによるメニューポップアップ(コピーやコンテキストメニュー)を禁止
+    document.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+    });
+
+    // アプリケーション初期起動
+    initGame();
+</script>
+</body>
+</html>
